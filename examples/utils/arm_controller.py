@@ -30,6 +30,7 @@ class ArmController(Backend):
         damping=50.0,
         max_effort=100.0,
         max_efforts=None,
+        effort_ramp_time=3.0,
     ):
         super().__init__(config=None)
 
@@ -60,6 +61,7 @@ class ArmController(Backend):
         if len(max_efforts) != len(self.joint_names):
             raise ValueError("max_efforts must match joint_names")
         self.max_efforts = np.asarray(max_efforts, dtype=float)
+        self.effort_ramp_time = max(float(effort_ramp_time), 0.0)
 
         self._articulation = None
         self._joint_handles = None
@@ -201,6 +203,14 @@ class ArmController(Backend):
             self.stiffness * (targets - current_positions)
             - self.damping * current_velocities
         )
+        if self.effort_ramp_time > 0.0:
+            effort_scale = np.clip(
+                self._elapsed / self.effort_ramp_time,
+                0.0,
+                1.0,
+            )
+            efforts *= effort_scale
+
         efforts = np.clip(
             efforts,
             -self.max_efforts,
