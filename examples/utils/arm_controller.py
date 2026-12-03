@@ -93,7 +93,7 @@ class ArmController(Backend):
         # this DOF to effort mode.  This prevents position targets from
         # competing with the torque command.
         self._arm_articulation = Articulation(
-            prim_paths_expr=self.vehicle._stage_prefix,
+            prim_path=self.vehicle._stage_prefix,
             name="pegasus_arm_articulation",
         )
         self._arm_articulation.initialize()
