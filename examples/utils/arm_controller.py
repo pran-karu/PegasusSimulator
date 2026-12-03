@@ -2,11 +2,12 @@
 """Small arm/gripper controller for a Pegasus multirotor articulation.
 
 This is intentionally separate from the flight controller.  Pegasus uses the
-first backend's input_reference() for rotor speeds; this backend only sends
-position targets to the arm joints through Isaac Sim's dynamic-control API.
+first backend's input_reference() for rotor speeds; this backend applies a
+small explicit PD effort controller to the arm joint through dynamic-control.
 """
 
 import numpy as np
+from omni.isaac.dynamic_control import _dynamic_control
 
 from pegasus.simulator.logic.backends import Backend
 
@@ -63,8 +64,9 @@ class ArmController(Backend):
             f"on {self.vehicle._stage_prefix}"
         )
 
-        # Configure the joint drive at runtime so the position target has
-        # physical effect even when the referenced USD has no drive gains.
+        # Keep these values documented for the eventual USD cleanup.  The
+        # temporary controller below applies the PD effort explicitly, so this
+        # test does not depend on a drive already being authored in the USD.
         properties = dc.get_dof_properties(self._joint)
         properties["stiffness"] = self.stiffness
         properties["damping"] = self.damping
@@ -131,16 +133,24 @@ class ArmController(Backend):
                 self.start_position - self.end_position
             ) * self._smoothstep(alpha)
 
-        self.vehicle.get_dc_interface().set_dof_position_target(
-            self._joint,
-            float(target),
-        )
+        # Temporary explicit PD effort control.  This applies a physical
+        # joint effort every simulation step and does not require the USD to
+        # contain a configured position drive.
+        dc = self.vehicle.get_dc_interface()
+        dof_state = dc.get_dof_state(self._joint, _dynamic_control.STATE_ALL)
+        position = float(dof_state.pos)
+        velocity = float(dof_state.vel)
+
+        error = float(target) - position
+        effort = self.stiffness * error - self.damping * velocity
+        effort = float(np.clip(effort, -self.max_effort, self.max_effort))
+        dc.apply_dof_effort(self._joint, effort)
 
         self._debug_elapsed += float(dt)
         if self._debug_elapsed >= 1.0:
             self._debug_elapsed = 0.0
             print(
                 f"[ArmController] joint={self.joint_name}, "
-                f"target={target:.3f} rad, "
-                f"elapsed={self._elapsed:.2f} s"
+                f"target={target:.3f} rad, actual={position:.3f} rad, "
+                f"effort={effort:.3f}, elapsed={self._elapsed:.2f} s"
             )
