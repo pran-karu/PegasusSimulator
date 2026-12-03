@@ -39,11 +39,13 @@ class ArmController(Backend):
 
         self._articulation = None
         self._joint = None
+        self._dof_index = None
         self._elapsed = 0.0
         self._debug_elapsed = 0.0
 
     def _resolve_joint(self):
-        if self._articulation is not None and self._joint is not None:
+        if (self._articulation is not None and self._joint is not None
+                and self._dof_index is not None):
             return
 
         dc = self.vehicle.get_dc_interface()
@@ -68,6 +70,8 @@ class ArmController(Backend):
                 f"on articulation '{self.vehicle._stage_prefix}'. "
                 f"DOF index={dof_index}, handle={self._joint}"
             )
+
+        self._dof_index = dof_index
 
         print(
             f"[ArmController] Connected to '{self.joint_name}' "
@@ -109,6 +113,7 @@ class ArmController(Backend):
         self._elapsed = 0.0
         self._articulation = None
         self._joint = None
+        self._dof_index = None
 
     def update_sensor(self, sensor_type, data):
         pass
@@ -145,14 +150,24 @@ class ArmController(Backend):
                 self.start_position - self.end_position
             ) * self._smoothstep(alpha)
 
-        # Temporary scripted-position mode.  This is intentionally kept
-        # separate from the flight controller and is used while the
-        # PhysX effort-control path is being isolated.
+        # Joint-space PD effort control.  Isaac Sim expects effort
+        # commands for the complete articulation at each physics step.
         dc = self.vehicle.get_dc_interface()
         dc.wake_up_articulation(self._articulation)
-        dc.set_dof_position(self._joint, float(target))
         dof_state = dc.get_dof_state(self._joint, _dynamic_control.STATE_ALL)
         position = float(dof_state.pos)
+        velocity = float(dof_state.vel)
+
+        error = float(target) - position
+        effort = self.stiffness * error - self.damping * velocity
+        effort = float(np.clip(effort, -self.max_effort, self.max_effort))
+
+        efforts = np.zeros(
+            dc.get_articulation_dof_count(self._articulation),
+            dtype=np.float32,
+        )
+        efforts[self._dof_index] = effort
+        dc.set_articulation_dof_efforts(self._articulation, efforts)
 
         self._debug_elapsed += float(dt)
         if self._debug_elapsed >= 1.0:
@@ -160,5 +175,5 @@ class ArmController(Backend):
             print(
                 f"[ArmController] joint={self.joint_name}, "
                 f"target={target:.3f} rad, actual={position:.3f} rad, "
-                f"elapsed={self._elapsed:.2f} s"
+                f"effort={effort:.3f}, elapsed={self._elapsed:.2f} s"
             )
