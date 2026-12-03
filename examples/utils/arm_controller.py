@@ -1,9 +1,9 @@
 #!/usr/bin/env python
-"""Small arm/gripper controller for a Pegasus multirotor articulation.
+"""Force-based arm controller for a Pegasus multirotor articulation.
 
-This is intentionally separate from the flight controller.  Pegasus uses the
-first backend's input_reference() for rotor speeds; this backend applies
-joint effort using a PD controller through dynamic-control.
+This controller is intentionally separate from the flight controller. The
+first backend controls rotor speeds; this backend applies joint-space PD
+efforts to the arm joints.
 """
 
 import numpy as np
@@ -15,43 +15,60 @@ from pegasus.simulator.logic.backends import Backend
 
 
 class ArmController(Backend):
-    """Move one arm joint through a smooth, bounded test motion."""
+    """Move one or more arm joints using explicit PD effort control."""
 
     def __init__(
         self,
-        joint_name="dof_shoulder",
+        joint_name=None,
+        joint_names=None,
         start_position=-0.25,
         end_position=-0.75,
+        start_positions=None,
+        end_positions=None,
         move_duration=3.0,
         stiffness=500.0,
         damping=50.0,
         max_effort=100.0,
     ):
         super().__init__(config=None)
-        self.joint_name = joint_name
-        self.start_position = float(start_position)
-        self.end_position = float(end_position)
+
+        if joint_names is None:
+            joint_names = [joint_name or "dof_shoulder"]
+        self.joint_names = list(joint_names)
+
+        if start_positions is None:
+            start_positions = [start_position] * len(self.joint_names)
+        if end_positions is None:
+            end_positions = [end_position] * len(self.joint_names)
+
+        if len(start_positions) != len(self.joint_names):
+            raise ValueError("start_positions must match joint_names")
+        if len(end_positions) != len(self.joint_names):
+            raise ValueError("end_positions must match joint_names")
+
+        self.start_positions = np.asarray(start_positions, dtype=float)
+        self.end_positions = np.asarray(end_positions, dtype=float)
         self.move_duration = max(float(move_duration), 1e-3)
 
-        # Temporary runtime PhysX drive gains.
-        # TODO: Bake these into the config2 USD during the USD cleanup phase.
+        # Temporary runtime PD gains.
+        # TODO: Tune and bake final gains into the USD during USD cleanup.
         self.stiffness = float(stiffness)
         self.damping = float(damping)
         self.max_effort = float(max_effort)
 
         self._articulation = None
-        self._joint = None
-        self._dof_index = None
+        self._joint_handles = None
+        self._dof_indices = None
         self._arm_articulation = None
         self._arm_controller = None
         self._elapsed = 0.0
         self._debug_elapsed = 0.0
 
-    def _resolve_joint(self):
+    def _resolve_joints(self):
         if (
             self._articulation is not None
-            and self._joint is not None
-            and self._dof_index is not None
+            and self._joint_handles is not None
+            and self._dof_indices is not None
             and self._arm_articulation is not None
             and self._arm_controller is not None
         ):
@@ -64,34 +81,26 @@ class ArmController(Backend):
                 f"Could not find articulation '{self.vehicle._stage_prefix}'."
             )
 
-        self._joint = dc.find_articulation_dof(
-            self._articulation,
-            self.joint_name,
-        )
-        dof_index = dc.find_articulation_dof_index(
-            self._articulation,
-            self.joint_name,
-        )
-
-        if self._joint == _dynamic_control.INVALID_HANDLE or dof_index < 0:
-            raise RuntimeError(
-                f"Could not find a valid DOF named '{self.joint_name}' "
-                f"on articulation '{self.vehicle._stage_prefix}'. "
-                f"DOF index={dof_index}, handle={self._joint}"
+        handles = []
+        indices = []
+        for name in self.joint_names:
+            handle = dc.find_articulation_dof(self._articulation, name)
+            index = dc.find_articulation_dof_index(
+                self._articulation,
+                name,
             )
+            if handle == _dynamic_control.INVALID_HANDLE or index < 0:
+                raise RuntimeError(
+                    f"Could not find valid DOF '{name}' on "
+                    f"'{self.vehicle._stage_prefix}': "
+                    f"index={index}, handle={handle}"
+                )
+            handles.append(handle)
+            indices.append(index)
 
-        self._dof_index = dof_index
+        self._joint_handles = handles
+        self._dof_indices = np.asarray(indices, dtype=np.int32)
 
-        print(
-            f"[ArmController] Connected to '{self.joint_name}' "
-            f"on {self.vehicle._stage_prefix}; "
-            f"dof_index={dof_index}, handle={self._joint}, "
-            f"dof_count={dc.get_articulation_dof_count(self._articulation)}"
-        )
-
-        # Use Isaac Sim's articulation controller and explicitly switch
-        # this DOF to effort mode.  This prevents position targets from
-        # competing with the torque command.
         self._arm_articulation = Articulation(
             prim_path=self.vehicle._stage_prefix,
             name="pegasus_arm_articulation",
@@ -100,42 +109,48 @@ class ArmController(Backend):
         self._arm_controller = (
             self._arm_articulation.get_articulation_controller()
         )
-        self._arm_controller.switch_dof_control_mode(
-            self._dof_index,
-            "effort",
-        )
+
+        for index in self._dof_indices:
+            self._arm_controller.switch_dof_control_mode(
+                int(index),
+                "effort",
+            )
 
         print(
-            f"[ArmController] Effort mode enabled for dof_index={self._dof_index}; "
+            f"[ArmController] Connected joints={self.joint_names} "
+            f"on {self.vehicle._stage_prefix}; "
+            f"indices={self._dof_indices.tolist()}, "
+            f"dof_count={dc.get_articulation_dof_count(self._articulation)}"
+        )
+        print(
+            f"[ArmController] Effort mode enabled; "
             f"PD gains: stiffness={self.stiffness}, "
             f"damping={self.damping}, max_effort={self.max_effort}"
         )
-
 
     @staticmethod
     def _smoothstep(alpha):
         alpha = np.clip(alpha, 0.0, 1.0)
         return alpha * alpha * (3.0 - 2.0 * alpha)
 
+    def _clear_handles(self):
+        self._articulation = None
+        self._joint_handles = None
+        self._dof_indices = None
+        self._arm_articulation = None
+        self._arm_controller = None
+
     def start(self):
         self._elapsed = 0.0
         self._debug_elapsed = 0.0
-        self._articulation = None
-        self._joint = None
-        self._dof_index = None
-        self._arm_articulation = None
-        self._arm_controller = None
+        self._clear_handles()
 
     def stop(self):
         pass
 
     def reset(self):
         self._elapsed = 0.0
-        self._articulation = None
-        self._joint = None
-        self._dof_index = None
-        self._arm_articulation = None
-        self._arm_controller = None
+        self._clear_handles()
 
     def update_sensor(self, sensor_type, data):
         pass
@@ -154,45 +169,59 @@ class ArmController(Backend):
         if self.vehicle is None:
             return
 
-        self._resolve_joint()
+        self._resolve_joints()
         self._elapsed += float(dt)
 
-        # Smoothly move from start -> end -> start.
         cycle = 2.0 * self.move_duration
         phase = self._elapsed % cycle
-
         if phase <= self.move_duration:
             alpha = phase / self.move_duration
-            target = self.start_position + (
-                self.end_position - self.start_position
-            ) * self._smoothstep(alpha)
+            blend = self._smoothstep(alpha)
+            targets = self.start_positions + (
+                self.end_positions - self.start_positions
+            ) * blend
         else:
             alpha = (phase - self.move_duration) / self.move_duration
-            target = self.end_position + (
-                self.start_position - self.end_position
-            ) * self._smoothstep(alpha)
+            blend = self._smoothstep(alpha)
+            targets = self.end_positions + (
+                self.start_positions - self.end_positions
+            ) * blend
 
-        # Joint-space PD effort control through ArticulationController.
         positions = self._arm_articulation.get_joint_positions()
         velocities = self._arm_articulation.get_joint_velocities()
-        position = float(positions[self._dof_index])
-        velocity = float(velocities[self._dof_index])
+        current_positions = positions[self._dof_indices]
+        current_velocities = velocities[self._dof_indices]
 
-        error = float(target) - position
-        effort = self.stiffness * error - self.damping * velocity
-        effort = float(np.clip(effort, -self.max_effort, self.max_effort))
+        efforts = (
+            self.stiffness * (targets - current_positions)
+            - self.damping * current_velocities
+        )
+        efforts = np.clip(
+            efforts,
+            -self.max_effort,
+            self.max_effort,
+        ).astype(np.float32)
 
         action = ArticulationAction(
-            joint_efforts=np.array([effort], dtype=np.float32),
-            joint_indices=np.array([self._dof_index], dtype=np.int32),
+            joint_efforts=efforts,
+            joint_indices=self._dof_indices,
         )
         self._arm_controller.apply_action(action)
 
         self._debug_elapsed += float(dt)
         if self._debug_elapsed >= 1.0:
             self._debug_elapsed = 0.0
+            details = ", ".join(
+                f"{name}: target={target:.3f}, actual={actual:.3f}, "
+                f"effort={effort:.3f}"
+                for name, target, actual, effort in zip(
+                    self.joint_names,
+                    targets,
+                    current_positions,
+                    efforts,
+                )
+            )
             print(
-                f"[ArmController] joint={self.joint_name}, "
-                f"target={target:.3f} rad, actual={position:.3f} rad, "
-                f"effort={effort:.3f}, elapsed={self._elapsed:.2f} s"
+                f"[ArmController] {details}, "
+                f"elapsed={self._elapsed:.2f} s"
             )

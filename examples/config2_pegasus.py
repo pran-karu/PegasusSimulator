@@ -116,9 +116,13 @@ class PegasusApp:
             ),
             # Auxiliary backend: controls the arm, not the rotors.
             ArmController(
-                joint_name="dof_shoulder",
-                start_position=-0.25,
-                end_position=-1.20,
+                joint_names=[
+                    "dof_shoulder",
+                    "dof_elbow",
+                    "dof_wrist",
+                ],
+                start_positions=[-0.25, 0.0, 0.0],
+                end_positions=[-1.20, 0.80, -0.50],
                 move_duration=6.0,
             ),
         ]
