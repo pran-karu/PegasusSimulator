@@ -117,7 +117,7 @@ class PegasusApp:
             ArmController(
                 joint_name="dof_shoulder",
                 start_position=-0.25,
-                end_position=-0.75,
+                end_position=-1.20,
                 move_duration=6.0,
             ),
         ]
