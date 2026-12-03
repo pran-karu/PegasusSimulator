@@ -144,7 +144,7 @@ class ArmController(Backend):
         error = float(target) - position
         effort = self.stiffness * error - self.damping * velocity
         effort = float(np.clip(effort, -self.max_effort, self.max_effort))
-        dc.apply_dof_effort(self._joint, effort)
+        dc.set_dof_effort(self._joint, effort)
 
         self._debug_elapsed += float(dt)
         if self._debug_elapsed >= 1.0:
