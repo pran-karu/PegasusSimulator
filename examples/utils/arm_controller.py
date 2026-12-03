@@ -48,20 +48,32 @@ class ArmController(Backend):
 
         dc = self.vehicle.get_dc_interface()
         self._articulation = dc.get_articulation(self.vehicle._stage_prefix)
+        if self._articulation == _dynamic_control.INVALID_HANDLE:
+            raise RuntimeError(
+                f"Could not find articulation '{self.vehicle._stage_prefix}'."
+            )
+
         self._joint = dc.find_articulation_dof(
             self._articulation,
             self.joint_name,
         )
+        dof_index = dc.find_articulation_dof_index(
+            self._articulation,
+            self.joint_name,
+        )
 
-        if self._joint is None:
+        if self._joint == _dynamic_control.INVALID_HANDLE or dof_index < 0:
             raise RuntimeError(
-                f"Could not find arm joint '{self.joint_name}' "
-                f"on articulation '{self.vehicle._stage_prefix}'."
+                f"Could not find a valid DOF named '{self.joint_name}' "
+                f"on articulation '{self.vehicle._stage_prefix}'. "
+                f"DOF index={dof_index}, handle={self._joint}"
             )
 
         print(
             f"[ArmController] Connected to '{self.joint_name}' "
-            f"on {self.vehicle._stage_prefix}"
+            f"on {self.vehicle._stage_prefix}; "
+            f"dof_index={dof_index}, handle={self._joint}, "
+            f"dof_count={dc.get_articulation_dof_count(self._articulation)}"
         )
 
         # Keep these values documented for the eventual USD cleanup.  The
@@ -138,6 +150,7 @@ class ArmController(Backend):
         # joint effort every simulation step and does not require the USD to
         # contain a configured position drive.
         dc = self.vehicle.get_dc_interface()
+        dc.wake_up_articulation(self._articulation)
         dof_state = dc.get_dof_state(self._joint, _dynamic_control.STATE_ALL)
         position = float(dof_state.pos)
         velocity = float(dof_state.vel)
