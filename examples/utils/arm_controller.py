@@ -2,8 +2,8 @@
 """Small arm/gripper controller for a Pegasus multirotor articulation.
 
 This is intentionally separate from the flight controller.  Pegasus uses the
-first backend's input_reference() for rotor speeds; this backend applies a
-small explicit PD effort controller to the arm joint through dynamic-control.
+first backend's input_reference() for rotor speeds; this backend sends
+position targets to the arm joint through dynamic-control.
 """
 
 import numpy as np
@@ -146,19 +146,13 @@ class ArmController(Backend):
                 self.start_position - self.end_position
             ) * self._smoothstep(alpha)
 
-        # Temporary explicit PD effort control.  This applies a physical
-        # joint effort every simulation step and does not require the USD to
-        # contain a configured position drive.
+        # The reimported USD now contains a position drive with the
+        # configured stiffness and damping.  Use that drive directly.
         dc = self.vehicle.get_dc_interface()
         dc.wake_up_articulation(self._articulation)
+        dc.set_dof_position_target(self._joint, float(target))
         dof_state = dc.get_dof_state(self._joint, _dynamic_control.STATE_ALL)
         position = float(dof_state.pos)
-        velocity = float(dof_state.vel)
-
-        error = float(target) - position
-        effort = self.stiffness * error - self.damping * velocity
-        effort = float(np.clip(effort, -self.max_effort, self.max_effort))
-        dc.set_dof_effort(self._joint, effort)
 
         self._debug_elapsed += float(dt)
         if self._debug_elapsed >= 1.0:
@@ -166,5 +160,5 @@ class ArmController(Backend):
             print(
                 f"[ArmController] joint={self.joint_name}, "
                 f"target={target:.3f} rad, actual={position:.3f} rad, "
-                f"effort={effort:.3f}, elapsed={self._elapsed:.2f} s"
+                f"elapsed={self._elapsed:.2f} s"
             )

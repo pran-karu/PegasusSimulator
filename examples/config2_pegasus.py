@@ -21,6 +21,7 @@ simulation_app = SimulationApp({"headless": False})
 # -----------------------------------
 import omni.timeline
 from omni.isaac.core.world import World
+from omni.isaac.core.utils.viewports import set_camera_view
 
 # Import the Pegasus API for simulating drones
 from pegasus.simulator.params import SIMULATION_ENVIRONMENTS
@@ -138,6 +139,12 @@ class PegasusApp:
 
         # Reset the simulation environment so that all articulations (aka robots) are initialized
         self.world.reset()
+
+        # Start with the viewport centered on the aeromanipulator.
+        set_camera_view(
+            eye=[8.0, -8.0, 6.0],
+            target=[2.3, -1.5, 3.0],
+        )
 
     def run(self):
         """
