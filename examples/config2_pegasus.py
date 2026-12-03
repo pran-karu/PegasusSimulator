@@ -37,6 +37,7 @@ CUSTOM_USD = (
 import sys, os
 sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)) + '/utils')
 from nonlinear_controller import NonlinearController
+from arm_controller import ArmController
 
 # Auxiliary scipy and numpy modules
 from scipy.spatial.transform import Rotation
@@ -107,11 +108,18 @@ class PegasusApp:
 
         config_multirotor1.backends = [
             NonlinearController(
-                trajectory_file=self.curr_dir + "/trajectories/pitch_relay_90_deg_2.csv",
+                trajectory_file=None,
                 results_file=self.curr_dir + "/results/config2_pitch_relay.npz",
                 num_rotors=4,
                 mass=2.41978,
-            )
+            ),
+            # Auxiliary backend: controls the arm, not the rotors.
+            ArmController(
+                joint_name="dof_shoulder",
+                start_position=-0.25,
+                end_position=-0.75,
+                move_duration=6.0,
+            ),
         ]
 
 
