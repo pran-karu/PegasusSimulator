@@ -20,6 +20,9 @@ class ArmController(Backend):
         start_position=-0.25,
         end_position=-0.75,
         move_duration=3.0,
+        stiffness=500.0,
+        damping=50.0,
+        max_effort=100.0,
     ):
         super().__init__(config=None)
         self.joint_name = joint_name
