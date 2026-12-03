@@ -19,7 +19,7 @@ class ArmController(Backend):
         joint_name="dof_shoulder",
         start_position=-0.25,
         end_position=-0.75,
-        move_duration=6.0,
+        move_duration=3.0,
     ):
         super().__init__(config=None)
         self.joint_name = joint_name

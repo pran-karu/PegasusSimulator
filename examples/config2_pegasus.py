@@ -108,7 +108,7 @@ class PegasusApp:
 
         config_multirotor1.backends = [
             NonlinearController(
-                trajectory_file=self.curr_dir + "/trajectories/pitch_relay_90_deg_2.csv",
+                trajectory_file=None,
                 results_file=self.curr_dir + "/results/config2_pitch_relay.npz",
                 num_rotors=4,
                 mass=2.41978,
