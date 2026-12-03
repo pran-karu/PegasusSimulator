@@ -2,8 +2,8 @@
 """Small arm/gripper controller for a Pegasus multirotor articulation.
 
 This is intentionally separate from the flight controller.  Pegasus uses the
-first backend's input_reference() for rotor speeds; this backend sends
-position targets to the arm joint through dynamic-control.
+first backend's input_reference() for rotor speeds; this backend applies
+joint effort using a PD controller through dynamic-control.
 """
 
 import numpy as np
@@ -76,18 +76,17 @@ class ArmController(Backend):
             f"dof_count={dc.get_articulation_dof_count(self._articulation)}"
         )
 
-        # Keep these values documented for the eventual USD cleanup.  The
-        # temporary controller below applies the PD effort explicitly, so this
-        # test does not depend on a drive already being authored in the USD.
+        # Use explicit effort control in this test.  Set the USD drive gains
+        # to zero so an authored position drive cannot fight the PD effort.
         properties = dc.get_dof_properties(self._joint)
-        properties.stiffness = self.stiffness
-        properties.damping = self.damping
+        properties.stiffness = 0.0
+        properties.damping = 0.0
         properties.max_effort = self.max_effort
         properties.drive_mode = _dynamic_control.DriveMode.DRIVE_FORCE
         dc.set_dof_properties(self._joint, properties)
 
         print(
-            f"[ArmController] Drive gains: stiffness={self.stiffness}, "
+            f"[ArmController] PD gains: stiffness={self.stiffness}, "
             f"damping={self.damping}, max_effort={self.max_effort}"
         )
 
@@ -146,15 +145,18 @@ class ArmController(Backend):
                 self.start_position - self.end_position
             ) * self._smoothstep(alpha)
 
-        # Diagnostic direct-position command.  This bypasses the USD drive
-        # temporarily so we can verify that the visual arm is connected to
-        # the dof_shoulder joint.  Once movement is confirmed, replace this
-        # with set_dof_position_target for physical drive control.
+        # Explicit joint-space PD effort control:
+        # effort = Kp * position_error - Kd * joint_velocity.
         dc = self.vehicle.get_dc_interface()
         dc.wake_up_articulation(self._articulation)
-        dc.set_dof_position(self._joint, float(target))
         dof_state = dc.get_dof_state(self._joint, _dynamic_control.STATE_ALL)
         position = float(dof_state.pos)
+        velocity = float(dof_state.vel)
+
+        error = float(target) - position
+        effort = self.stiffness * error - self.damping * velocity
+        effort = float(np.clip(effort, -self.max_effort, self.max_effort))
+        dc.set_dof_effort(self._joint, effort)
 
         self._debug_elapsed += float(dt)
         if self._debug_elapsed >= 1.0:
@@ -162,5 +164,5 @@ class ArmController(Backend):
             print(
                 f"[ArmController] joint={self.joint_name}, "
                 f"target={target:.3f} rad, actual={position:.3f} rad, "
-                f"elapsed={self._elapsed:.2f} s"
+                f"effort={effort:.3f}, elapsed={self._elapsed:.2f} s"
             )
