@@ -68,9 +68,10 @@ class ArmController(Backend):
         # temporary controller below applies the PD effort explicitly, so this
         # test does not depend on a drive already being authored in the USD.
         properties = dc.get_dof_properties(self._joint)
-        properties["stiffness"] = self.stiffness
-        properties["damping"] = self.damping
-        properties["maxEffort"] = self.max_effort
+        properties.stiffness = self.stiffness
+        properties.damping = self.damping
+        properties.max_effort = self.max_effort
+        properties.drive_mode = _dynamic_control.DriveMode.DRIVE_FORCE
         dc.set_dof_properties(self._joint, properties)
 
         print(
