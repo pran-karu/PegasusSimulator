@@ -7,6 +7,8 @@ joint effort using a PD controller through dynamic-control.
 """
 
 import numpy as np
+from omni.isaac.core.articulations import Articulation
+from omni.isaac.core.utils.types import ArticulationAction
 from omni.isaac.dynamic_control import _dynamic_control
 
 from pegasus.simulator.logic.backends import Backend
@@ -40,6 +42,8 @@ class ArmController(Backend):
         self._articulation = None
         self._joint = None
         self._dof_index = None
+        self._arm_articulation = None
+        self._arm_controller = None
         self._elapsed = 0.0
         self._debug_elapsed = 0.0
 
@@ -80,17 +84,25 @@ class ArmController(Backend):
             f"dof_count={dc.get_articulation_dof_count(self._articulation)}"
         )
 
-        # Use explicit effort control in this test.  Set the USD drive gains
-        # to zero so an authored position drive cannot fight the PD effort.
-        properties = dc.get_dof_properties(self._joint)
-        properties.stiffness = 0.0
-        properties.damping = 0.0
-        properties.max_effort = self.max_effort
-        properties.drive_mode = _dynamic_control.DriveMode.DRIVE_FORCE
-        dc.set_dof_properties(self._joint, properties)
+        # Use Isaac Sim's articulation controller and explicitly switch
+        # this DOF to effort mode.  This prevents position targets from
+        # competing with the torque command.
+        self._arm_articulation = Articulation(
+            prim_paths_expr=self.vehicle._stage_prefix,
+            name="pegasus_arm_articulation",
+        )
+        self._arm_articulation.initialize()
+        self._arm_controller = (
+            self._arm_articulation.get_articulation_controller()
+        )
+        self._arm_controller.switch_dof_control_mode(
+            self._dof_index,
+            "effort",
+        )
 
         print(
-            f"[ArmController] PD gains: stiffness={self.stiffness}, "
+            f"[ArmController] Effort mode enabled for dof_index={self._dof_index}; "
+            f"PD gains: stiffness={self.stiffness}, "
             f"damping={self.damping}, max_effort={self.max_effort}"
         )
 
@@ -114,6 +126,8 @@ class ArmController(Backend):
         self._articulation = None
         self._joint = None
         self._dof_index = None
+        self._arm_articulation = None
+        self._arm_controller = None
 
     def update_sensor(self, sensor_type, data):
         pass
@@ -150,24 +164,21 @@ class ArmController(Backend):
                 self.start_position - self.end_position
             ) * self._smoothstep(alpha)
 
-        # Joint-space PD effort control.  Isaac Sim expects effort
-        # commands for the complete articulation at each physics step.
-        dc = self.vehicle.get_dc_interface()
-        dc.wake_up_articulation(self._articulation)
-        dof_state = dc.get_dof_state(self._joint, _dynamic_control.STATE_ALL)
-        position = float(dof_state.pos)
-        velocity = float(dof_state.vel)
+        # Joint-space PD effort control through ArticulationController.
+        positions = self._arm_articulation.get_joint_positions()
+        velocities = self._arm_articulation.get_joint_velocities()
+        position = float(positions[self._dof_index])
+        velocity = float(velocities[self._dof_index])
 
         error = float(target) - position
         effort = self.stiffness * error - self.damping * velocity
         effort = float(np.clip(effort, -self.max_effort, self.max_effort))
 
-        efforts = np.zeros(
-            dc.get_articulation_dof_count(self._articulation),
-            dtype=np.float32,
+        action = ArticulationAction(
+            joint_efforts=np.array([effort], dtype=np.float32),
+            joint_indices=np.array([self._dof_index], dtype=np.int32),
         )
-        efforts[self._dof_index] = effort
-        dc.set_articulation_dof_efforts(self._articulation, efforts)
+        self._arm_controller.apply_action(action)
 
         self._debug_elapsed += float(dt)
         if self._debug_elapsed >= 1.0:
