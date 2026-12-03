@@ -29,6 +29,7 @@ class ArmController(Backend):
         stiffness=500.0,
         damping=50.0,
         max_effort=100.0,
+        max_efforts=None,
     ):
         super().__init__(config=None)
 
@@ -54,7 +55,11 @@ class ArmController(Backend):
         # TODO: Tune and bake final gains into the USD during USD cleanup.
         self.stiffness = float(stiffness)
         self.damping = float(damping)
-        self.max_effort = float(max_effort)
+        if max_efforts is None:
+            max_efforts = [max_effort] * len(self.joint_names)
+        if len(max_efforts) != len(self.joint_names):
+            raise ValueError("max_efforts must match joint_names")
+        self.max_efforts = np.asarray(max_efforts, dtype=float)
 
         self._articulation = None
         self._joint_handles = None
@@ -125,7 +130,7 @@ class ArmController(Backend):
         print(
             f"[ArmController] Effort mode enabled; "
             f"PD gains: stiffness={self.stiffness}, "
-            f"damping={self.damping}, max_effort={self.max_effort}"
+            f"damping={self.damping}, max_efforts={self.max_efforts.tolist()}"
         )
 
     @staticmethod
@@ -198,8 +203,8 @@ class ArmController(Backend):
         )
         efforts = np.clip(
             efforts,
-            -self.max_effort,
-            self.max_effort,
+            -self.max_efforts,
+            self.max_efforts,
         ).astype(np.float32)
 
         action = ArticulationAction(

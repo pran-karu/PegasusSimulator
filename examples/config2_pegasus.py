@@ -120,13 +120,15 @@ class PegasusApp:
                     "dof_shoulder",
                     "dof_elbow",
                     "dof_wrist",
+                    "dof_left_finger",
+                    "dof_right_finger",
                 ],
-                start_positions=[-0.25, 0.0, 0.0],
-                end_positions=[-0.50, 0.25, -0.20],
+                start_positions=[-0.25, 0.0, 0.0, 0.20, -0.20],
+                end_positions=[-0.50, 0.25, -0.20, -0.20, 0.20],
                 move_duration=12.0,
                 stiffness=50.0,
                 damping=15.0,
-                max_effort=10.0,
+                max_efforts=[10.0, 10.0, 10.0, 1.0, 1.0],
             ),
         ]
 
