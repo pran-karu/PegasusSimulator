@@ -126,9 +126,9 @@ class PegasusApp:
                 start_positions=[-0.25, 0.0, 0.0, 0.20, -0.20],
                 end_positions=[-0.50, 0.25, -0.20, -0.20, 0.20],
                 move_duration=20.0,
-                stiffness=10.0,
-                damping=5.0,
-                max_efforts=[2.0, 2.0, 2.0, 1.0, 1.0],
+                stiffnesses=[10.0, 10.0, 10.0, 3.0, 3.0],
+                dampings=[5.0, 5.0, 5.0, 10.0, 10.0],
+                max_efforts=[2.0, 2.0, 2.0, 2.0, 2.0],
                 effort_ramp_time=3.0,
             ),
         ]

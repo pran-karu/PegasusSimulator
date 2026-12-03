@@ -31,6 +31,8 @@ class ArmController(Backend):
         max_effort=100.0,
         max_efforts=None,
         effort_ramp_time=3.0,
+        stiffnesses=None,
+        dampings=None,
     ):
         super().__init__(config=None)
 
@@ -131,8 +133,9 @@ class ArmController(Backend):
         )
         print(
             f"[ArmController] Effort mode enabled; "
-            f"PD gains: stiffness={self.stiffness}, "
-            f"damping={self.damping}, max_efforts={self.max_efforts.tolist()}"
+            f"PD gains: stiffnesses={self.stiffnesses.tolist()}, "
+            f"dampings={self.dampings.tolist()}, "
+            f"max_efforts={self.max_efforts.tolist()}"
         )
 
     @staticmethod
@@ -200,8 +203,8 @@ class ArmController(Backend):
         current_velocities = velocities[self._dof_indices]
 
         efforts = (
-            self.stiffness * (targets - current_positions)
-            - self.damping * current_velocities
+            self.stiffnesses * (targets - current_positions)
+            - self.dampings * current_velocities
         )
         if self.effort_ramp_time > 0.0:
             effort_scale = np.clip(
