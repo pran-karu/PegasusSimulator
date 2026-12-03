@@ -146,11 +146,13 @@ class ArmController(Backend):
                 self.start_position - self.end_position
             ) * self._smoothstep(alpha)
 
-        # The reimported USD now contains a position drive with the
-        # configured stiffness and damping.  Use that drive directly.
+        # Diagnostic direct-position command.  This bypasses the USD drive
+        # temporarily so we can verify that the visual arm is connected to
+        # the dof_shoulder joint.  Once movement is confirmed, replace this
+        # with set_dof_position_target for physical drive control.
         dc = self.vehicle.get_dc_interface()
         dc.wake_up_articulation(self._articulation)
-        dc.set_dof_position_target(self._joint, float(target))
+        dc.set_dof_position(self._joint, float(target))
         dof_state = dc.get_dof_state(self._joint, _dynamic_control.STATE_ALL)
         position = float(dof_state.pos)
 
