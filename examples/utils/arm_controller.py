@@ -27,6 +27,12 @@ class ArmController(Backend):
         self.end_position = float(end_position)
         self.move_duration = max(float(move_duration), 1e-3)
 
+        # Temporary runtime PhysX drive gains.
+        # TODO: Bake these into the config2 USD during the USD cleanup phase.
+        self.stiffness = float(stiffness)
+        self.damping = float(damping)
+        self.max_effort = float(max_effort)
+
         self._articulation = None
         self._joint = None
         self._elapsed = 0.0
@@ -53,6 +59,20 @@ class ArmController(Backend):
             f"[ArmController] Connected to '{self.joint_name}' "
             f"on {self.vehicle._stage_prefix}"
         )
+
+        # Configure the joint drive at runtime so the position target has
+        # physical effect even when the referenced USD has no drive gains.
+        properties = dc.get_dof_properties(self._joint)
+        properties["stiffness"] = self.stiffness
+        properties["damping"] = self.damping
+        properties["maxEffort"] = self.max_effort
+        dc.set_dof_properties(self._joint, properties)
+
+        print(
+            f"[ArmController] Drive gains: stiffness={self.stiffness}, "
+            f"damping={self.damping}, max_effort={self.max_effort}"
+        )
+
 
     @staticmethod
     def _smoothstep(alpha):
