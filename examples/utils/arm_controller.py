@@ -145,18 +145,14 @@ class ArmController(Backend):
                 self.start_position - self.end_position
             ) * self._smoothstep(alpha)
 
-        # Explicit joint-space PD effort control:
-        # effort = Kp * position_error - Kd * joint_velocity.
+        # Temporary scripted-position mode.  This is intentionally kept
+        # separate from the flight controller and is used while the
+        # PhysX effort-control path is being isolated.
         dc = self.vehicle.get_dc_interface()
         dc.wake_up_articulation(self._articulation)
+        dc.set_dof_position(self._joint, float(target))
         dof_state = dc.get_dof_state(self._joint, _dynamic_control.STATE_ALL)
         position = float(dof_state.pos)
-        velocity = float(dof_state.vel)
-
-        error = float(target) - position
-        effort = self.stiffness * error - self.damping * velocity
-        effort = float(np.clip(effort, -self.max_effort, self.max_effort))
-        dc.set_dof_effort(self._joint, effort)
 
         self._debug_elapsed += float(dt)
         if self._debug_elapsed >= 1.0:
@@ -164,5 +160,5 @@ class ArmController(Backend):
             print(
                 f"[ArmController] joint={self.joint_name}, "
                 f"target={target:.3f} rad, actual={position:.3f} rad, "
-                f"effort={effort:.3f}, elapsed={self._elapsed:.2f} s"
+                f"elapsed={self._elapsed:.2f} s"
             )
