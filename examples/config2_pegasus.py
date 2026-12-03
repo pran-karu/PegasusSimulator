@@ -128,7 +128,7 @@ class PegasusApp:
                 move_duration=12.0,
                 stiffness=50.0,
                 damping=15.0,
-                max_efforts=[10.0, 10.0, 10.0, 1.0, 1.0],
+                max_efforts=[10.0, 10.0, 10.0, 5.0, 5.0],
             ),
         ]
 
