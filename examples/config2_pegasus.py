@@ -122,8 +122,11 @@ class PegasusApp:
                     "dof_wrist",
                 ],
                 start_positions=[-0.25, 0.0, 0.0],
-                end_positions=[-1.20, 0.80, -0.50],
-                move_duration=6.0,
+                end_positions=[-0.50, 0.25, -0.20],
+                move_duration=12.0,
+                stiffness=50.0,
+                damping=15.0,
+                max_effort=10.0,
             ),
         ]
 
