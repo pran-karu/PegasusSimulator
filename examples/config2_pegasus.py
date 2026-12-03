@@ -30,7 +30,7 @@ from pegasus.simulator.logic.thrusters import QuadraticThrustCurve
 
 CUSTOM_USD = (
     "/home/pranathikaruturi/Downloads/GitHub/"
-    "Aero_Manipulator/scenes/config2_pegasus2.usd"
+    "Aero_Manipulator/scenes/config2_pegasus3.usd"
 )
 
 # Import the custom python control backend
