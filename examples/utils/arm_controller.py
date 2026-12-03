@@ -48,8 +48,13 @@ class ArmController(Backend):
         self._debug_elapsed = 0.0
 
     def _resolve_joint(self):
-        if (self._articulation is not None and self._joint is not None
-                and self._dof_index is not None):
+        if (
+            self._articulation is not None
+            and self._joint is not None
+            and self._dof_index is not None
+            and self._arm_articulation is not None
+            and self._arm_controller is not None
+        ):
             return
 
         dc = self.vehicle.get_dc_interface()
@@ -117,6 +122,9 @@ class ArmController(Backend):
         self._debug_elapsed = 0.0
         self._articulation = None
         self._joint = None
+        self._dof_index = None
+        self._arm_articulation = None
+        self._arm_controller = None
 
     def stop(self):
         pass
