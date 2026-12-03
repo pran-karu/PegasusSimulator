@@ -56,8 +56,16 @@ class ArmController(Backend):
 
         # Temporary runtime PD gains.
         # TODO: Tune and bake final gains into the USD during USD cleanup.
-        self.stiffness = float(stiffness)
-        self.damping = float(damping)
+        if stiffnesses is None:
+            stiffnesses = [stiffness] * len(self.joint_names)
+        if dampings is None:
+            dampings = [damping] * len(self.joint_names)
+        if len(stiffnesses) != len(self.joint_names):
+            raise ValueError("stiffnesses must match joint_names")
+        if len(dampings) != len(self.joint_names):
+            raise ValueError("dampings must match joint_names")
+        self.stiffnesses = np.asarray(stiffnesses, dtype=float)
+        self.dampings = np.asarray(dampings, dtype=float)
         if max_efforts is None:
             max_efforts = [max_effort] * len(self.joint_names)
         if len(max_efforts) != len(self.joint_names):
